@@ -1,0 +1,330 @@
+#include <iostream>
+#include <vector>
+#include <iomanip>
+#include <chrono>
+#include <algorithm>
+#include <random>
+#include <thread>
+#include <cstdlib>
+
+using namespace std;
+using namespace std::chrono;
+
+// ==========================================
+// CẤU HÌNH MÀU SẮC ANSI CHO VISUALIZER (BÀI 4)
+// ==========================================
+const string RESET = "\033[0m";  // Trả màu terminal về mặc định
+const string RED = "\033[31m"; // Dùng khi xảy ra HOÁN VỊ (SWAP)
+const string GREEN = "\033[32m"; // Dùng khi SO SÁNH (COMPARE) hoặc ĐÃ XẾP XONG
+const string CYAN = "\033[36m"; // Màu thanh mảng bình thường
+const string YELLOW = "\033[33m"; // Màu tiêu đề hệ thống
+
+// Cấu trúc dùng để lưu trữ dữ liệu đo đạc (Bài 2 & 3)
+struct SortMetrics {
+    long long comparisons = 0; // Đếm số phép so sánh
+    long long swaps = 0;       // Đếm số phép hoán vị / gán dịch chuyển
+    double duration_ms = 0.0;  // Lưu thời gian chạy (mili-giây)
+};
+
+// Hàm xóa màn hình console để tạo hiệu ứng animation mượt mà
+void clearScreen() {
+#ifdef _WIN32
+    int result = system("cls"); (void)result; // Chạy lệnh xóa trên Windows
+#else
+    int result = system("clear"); (void)result; // Chạy lệnh xóa trên Linux/macOS
+#endif
+}
+
+// Hàm in mảng cơ bản ở dạng dòng văn bản (Bài 1)
+void printArray(const vector<int>& arr) {
+    for (int x : arr) cout << x << " ";
+    cout << endl;
+}
+
+// ==========================================
+// BÀI 4: HÀM TRỰC QUAN HÓA ĐỒ THỊ ASCII (VISUALIZER)
+// ==========================================
+void drawVisualizer(const vector<int>& arr, string algoName, int step, int totalSteps, int active1 = -1, int active2 = -1, string action = "") {
+    clearScreen(); // Xóa khung hình cũ đi
+    cout << YELLOW << "=== SORTING VISUALIZER (CONSOLE) ===" << RESET << "\n";
+    cout << algoName << " -- Buoc " << step << "/" << totalSteps << ":\n\n";
+
+    for (int i = 0; i < (int)arr.size(); i++) {
+        string color = CYAN; // Mặc định các thanh có màu xanh lam
+
+        // Nếu phần tử đang nằm trong vùng tương tác (so sánh hoặc đổi chỗ) thì đổi màu
+        if (i == active1 || i == active2) {
+            color = (action == "SWAP" || action == "SHIFT") ? RED : GREEN;
+        }
+
+        cout << "[" << i << "] "; // In chỉ số mảng
+        cout << color;           // Bật màu ANSI tương ứng
+        for (int j = 0; j < arr[i]; j++) {
+            cout << "█";        // Vẽ thanh ASCII dựa vào giá trị lớn nhỏ của số
+        }
+        cout << " " << arr[i] << RESET << "\n"; // In giá trị số và tắt hiệu ứng màu
+    }
+
+    cout << "\nDang thuc hien: " << (action.empty() ? "Cho..." : action);
+    if (active1 != -1 && active2 != -1) {
+        cout << " tai vi tri [" << active1 << "] va [" << active2 << "]";
+    }
+    cout << "\nSo buoc con lai: " << (totalSteps - step) << endl;
+
+    // Tạo khoảng dừng 200 mili-giây như yêu cầu đề bài để mắt người nhìn kịp
+    this_thread::sleep_for(chrono::milliseconds(200));
+}
+
+// ==========================================
+// THUẬT TOÁN 1: BUBBLE SORT (NỔI BỌT)
+// Tích hợp cả in từng bước (Bài 1) và vẽ đồ thị (Bài 4)
+// ==========================================
+void bubbleSort(vector<int> arr, bool visual = false) {
+    int n = arr.size(); // Lấy độ dài mảng
+    int totalSteps = n * (n - 1) / 2; // Ước tính số bước so sánh tối đa
+    int stepCount = 0; // Biến đếm số bước hiện tại
+
+    if (!visual) { cout << "\nMang ban dau: "; printArray(arr); }
+
+    for (int i = 0; i < n - 1; i++) { // Vòng lặp lớn duyệt qua từng phần tử
+        bool swapped = false; // Cờ tối ưu: Kiểm tra xem vòng này có hoán vị không
+        for (int j = 0; j < n - i - 1; j++) { // Vòng lặp nhỏ so sánh các cặp kề nhau
+            stepCount++;
+            if (visual) {
+                drawVisualizer(arr, "Bubble Sort", stepCount, totalSteps, j, j + 1, "COMPARE");
+            }
+
+            // ĐOẠN CODE QUAN TRỌNG NHẤT CỦA BUBBLE SORT
+            if (arr[j] > arr[j + 1]) { // Nếu phần tử trước lớn hơn phần tử sau
+                swap(arr[j], arr[j + 1]); // Thực hiện đổi chỗ ngay lập tức
+                swapped = true; // Xác nhận có hoán vị xảy ra
+                if (visual) {
+                    drawVisualizer(arr, "Bubble Sort", stepCount, totalSteps, j, j + 1, "SWAP");
+                }
+            }
+        }
+        if (!visual) {
+            cout << "Buoc " << i + 1 << ": "; printArray(arr); // In mảng sau mỗi vòng lặp lớn (Bài 1)
+        }
+        if (!swapped) break; // Nếu mảng đã xếp xong từ trước, dừng sớm để tối ưu
+    }
+    if (visual) drawVisualizer(arr, "Bubble Sort", totalSteps, totalSteps, -1, -1, "HOAN THANH!");
+}
+
+// ==========================================
+// THUẬT TOÁN 2: SELECTION SORT (CHỌN TRỰC TIẾP)
+// Tích hợp cả in từng bước (Bài 1) và vẽ đồ thị (Bài 4)
+// ==========================================
+void selectionSort(vector<int> arr, bool visual = false) {
+    int n = arr.size();
+    int totalSteps = n - 1; // Số bước hoán vị tối đa bằng số vòng lặp i
+    int stepCount = 0;
+
+    if (!visual) { cout << "\nMang ban dau: "; printArray(arr); }
+
+    for (int i = 0; i < n - 1; i++) {
+        int min_idx = i; // Tạm giả định phần tử đầu chuỗi chưa sắp xếp là nhỏ nhất
+        for (int j = i + 1; j < n; j++) {
+            if (visual) {
+                drawVisualizer(arr, "Selection Sort", stepCount, totalSteps, j, min_idx, "TIM MIN");
+            }
+
+            // ĐOẠN CODE QUAN TRỌNG NHẤT CỦA SELECTION SORT
+            if (arr[j] < arr[min_idx]) { // Nếu phát hiện số nào nhỏ hơn số nhỏ nhất hiện tại
+                min_idx = j; // Ghi nhận lại chỉ số (vị trí) của số nhỏ nhất đó
+            }
+        }
+        // Đổi chỗ số nhỏ nhất tìm được về vị trí đầu chuỗi chưa sắp xếp
+        swap(arr[i], arr[min_idx]);
+        stepCount++;
+
+        if (visual) {
+            drawVisualizer(arr, "Selection Sort", stepCount, totalSteps, i, min_idx, "SWAP MIN");
+        }
+        else {
+            cout << "Buoc " << i + 1 << ": "; printArray(arr);
+        }
+    }
+    if (visual) drawVisualizer(arr, "Selection Sort", totalSteps, totalSteps, -1, -1, "HOAN THANH!");
+}
+
+// ==========================================
+// THUẬT TOÁN 3: INSERTION SORT (CHÈN TRỰC TIẾP)
+// Tích hợp cả in từng bước (Bài 1) và vẽ đồ thị (Bài 4)
+// ==========================================
+void insertionSort(vector<int> arr, bool visual = false) {
+    int n = arr.size();
+    int totalSteps = n - 1; // Số vòng lặp chèn
+    int stepCount = 0;
+
+    if (!visual) { cout << "\nMang ban dau: "; printArray(arr); }
+
+    for (int i = 1; i < n; i++) { // Bắt đầu bốc từ phần tử thứ 2 (chỉ số 1)
+        int key = arr[i]; // Rút quân bài 'key' ra để chuẩn bị tìm chỗ chèn
+        int j = i - 1;    // j xuất phát từ phần tử đứng sát trước key
+        stepCount++;
+
+        if (visual) drawVisualizer(arr, "Insertion Sort", stepCount, totalSteps, i, j, "LAY KEY");
+
+        // ĐOẠN CODE QUAN TRỌNG NHẤT CỦA INSERTION SORT
+        while (j >= 0 && arr[j] > key) { // Trong khi chưa lùi hết mảng VÀ số đứng trước vẫn lớn hơn key
+            arr[j + 1] = arr[j]; // Dịch chuyển số lớn sang phải 1 vị trí để dọn đường
+            if (visual) {
+                drawVisualizer(arr, "Insertion Sort", stepCount, totalSteps, j, j + 1, "SHIFT");
+            }
+            j--; // Tiếp tục lùi về trước để kiểm tra tiếp
+        }
+        arr[j + 1] = key; // Chèn 'key' vào vị trí trống thích hợp vừa tìm được
+
+        if (visual) {
+            drawVisualizer(arr, "Insertion Sort", stepCount, totalSteps, j + 1, -1, "CHEN KEY");
+        }
+        else {
+            cout << "Buoc " << i << ": "; printArray(arr);
+        }
+    }
+    if (visual) drawVisualizer(arr, "Insertion Sort", totalSteps, totalSteps, -1, -1, "HOAN THANH!");
+}
+
+// ==========================================
+// HÀM ĐO ĐẠC CHỈ SỐ LÝ THUYẾT & THỰC NGHIỆM (BÀI 2 & 3)
+// ==========================================
+SortMetrics runBubbleMetrics(vector<int> arr) {
+    SortMetrics m;
+    int n = arr.size();
+    auto start = high_resolution_clock::now(); // Bắt đầu bấm giờ
+    for (int i = 0; i < n - 1; i++) {
+        bool swapped = false;
+        for (int j = 0; j < n - i - 1; j++) {
+            m.comparisons++; // Ghi nhận 1 phép so sánh
+            if (arr[j] > arr[j + 1]) {
+                swap(arr[j], arr[j + 1]);
+                m.swaps++; // Ghi nhận 1 phép hoán vị
+                swapped = true;
+            }
+        }
+        if (!swapped) break;
+    }
+    auto stop = high_resolution_clock::now(); // Dừng bấm giờ
+    m.duration_ms = duration_cast<microseconds>(stop - start).count() / 1000.0; // Đổi sang mili-giây
+    return m;
+}
+
+SortMetrics runSelectionMetrics(vector<int> arr) {
+    SortMetrics m;
+    int n = arr.size();
+    auto start = high_resolution_clock::now();
+    for (int i = 0; i < n - 1; i++) {
+        int min_idx = i;
+        for (int j = i + 1; j < n; j++) {
+            m.comparisons++;
+            if (arr[j] < arr[min_idx]) {
+                min_idx = j;
+            }
+        }
+        if (min_idx != i) {
+            swap(arr[i], arr[min_idx]);
+            m.swaps++;
+        }
+    }
+    auto stop = high_resolution_clock::now();
+    m.duration_ms = duration_cast<microseconds>(stop - start).count() / 1000.0;
+    return m;
+}
+
+SortMetrics runInsertionMetrics(vector<int> arr) {
+    SortMetrics m;
+    int n = arr.size();
+    auto start = high_resolution_clock::now();
+    for (int i = 1; i < n; i++) {
+        int key = arr[i];
+        int j = i - 1;
+        while (j >= 0) {
+            m.comparisons++; // Check điều kiện lặp coi như là 1 lần so sánh dữ liệu
+            if (arr[j] > key) {
+                arr[j + 1] = arr[j];
+                m.swaps++; // Hành động dịch chuyển ghi đè tính bằng chi phí 1 lần gán dữ liệu
+                j--;
+            }
+            else {
+                break;
+            }
+        }
+        arr[j + 1] = key;
+    }
+    auto stop = high_resolution_clock::now();
+    m.duration_ms = duration_cast<microseconds>(stop - start).count() / 1000.0;
+    return m;
+}
+
+// In bảng so sánh dữ liệu trực quan ra màn hình
+void printComparisonTable(string caseLabel, SortMetrics b, SortMetrics s, SortMetrics i) {
+    cout << "\n>>> KET QUA: " << caseLabel << " <<<\n";
+    cout << string(70, '=') << "\n";
+    cout << setw(18) << left << "Thuat Toan"
+        << setw(15) << right << "So Phep Sanh"
+        << setw(18) << right << "Hoan Vi / Gan"
+        << setw(18) << right << "Thoi Gian (ms)" << "\n";
+    cout << string(70, '-') << "\n";
+    cout << setw(18) << left << "Bubble Sort" << setw(15) << right << b.comparisons << setw(18) << right << b.swaps << setw(18) << right << fixed << setprecision(3) << b.duration_ms << "\n";
+    cout << setw(18) << left << "Selection Sort" << setw(15) << right << s.comparisons << setw(18) << right << s.swaps << setw(18) << right << fixed << setprecision(3) << s.duration_ms << "\n";
+    cout << setw(18) << left << "Insertion Sort" << setw(15) << right << i.comparisons << setw(18) << right << i.swaps << setw(18) << right << fixed << setprecision(3) << i.duration_ms << "\n";
+    cout << string(70, '=') << "\n";
+}
+
+// ==========================================
+// HÀM ĐIỀU HƯỚNG CHÍNH (MAIN FUNCTION)
+// ==========================================
+int main() {
+    while (true) {
+        cout << YELLOW << "\n===== HE THONG KHOA HOC THUAT TOAN SAP XEP =====" << RESET << "\n";
+        cout << "1. Run Bai 1: Cai dat 3 thuat toan (In tung buoc bien doi mảng mẫu nhỏ)\n";
+        cout << "2. Run Bai 2 & 3: Thử nghiệm mảng 100 phần tử (Best / Worst / Average Case)\n";
+        cout << "3. Run Bai 4: 🔥 Mini Project - Sorting Visualizer (Chạy Đồ Họa Console)\n";
+        cout << "0. Thoat chuong trinh\n";
+        cout << "Nhap lua chon cua ban: ";
+        int choice;
+        cin >> choice;
+
+        if (choice == 0) break;
+
+        if (choice == 1) {
+            vector<int> demo = { 22, 12, 8, 17, 15 };
+            cout << "\n=== CHAY BUBBLE SORT ==="; bubbleSort(demo, false);
+            cout << "\n=== CHAY SELECTION SORT ==="; selectionSort(demo, false);
+            cout << "\n=== CHAY INSERTION SORT ==="; insertionSort(demo, false);
+        }
+        else if (choice == 2) {
+            int N = 100;
+            vector<int> best(N), worst(N), avg(N);
+            for (int k = 0; k < N; k++) {
+                best[k] = k;         // Best case: Mảng đã tăng dần sẵn
+                worst[k] = N - k;    // Worst case: Mảng bị ngược chiều giảm dần
+            }
+            avg = best;
+            auto rng = default_random_engine{};
+            shuffle(avg.begin(), avg.end(), rng); // Average case: Trộn ngẫu nhiên phần tử
+
+            printComparisonTable("BEST CASE (Mang da sap xep dung)", runBubbleMetrics(best), runSelectionMetrics(best), runInsertionMetrics(best));
+            printComparisonTable("WORST CASE (Mang xep nguoc chieu)", runBubbleMetrics(worst), runSelectionMetrics(worst), runInsertionMetrics(worst));
+            printComparisonTable("AVERAGE CASE (Mang ngau nhien)", runBubbleMetrics(avg), runSelectionMetrics(avg), runInsertionMetrics(avg));
+
+            // Đánh giá đúc kết
+            cout << "\n💡 KET LUAN KHI NAO NEN DUNG CAI NAO?\n";
+            cout << "- DUNG Insertion Sort khi: Mang du lieu nho hoac da GAN NHU SAP XEP xong (Dat hieu suat tuyen tinh O(N)).\n";
+            cout << "- DUNG Selection Sort khi: Chi phi ghi du lieu (hoan vi) dat do vi no cam ket so lan swap cuc it (O(N)).\n";
+            cout << "- KHONG NEN DUNG Bubble Sort trong thuc te vi qua nhieu phep hoan vi gay cham tre.\n";
+        }
+        else if (choice == 3) {
+            vector<int> visualData = { 17, 12, 22, 8, 15, 5, 19, 10 };
+            cout << "\nChon thuat toan muon xem truc quan hoa:\n";
+            cout << "1. Bubble Sort Visualizer\n2. Selection Sort Visualizer\n3. Insertion Sort Visualizer\nLua chon: ";
+            int subChoice; cin >> subChoice;
+            if (subChoice == 1) bubbleSort(visualData, true);
+            else if (subChoice == 2) selectionSort(visualData, true);
+            else if (subChoice == 3) insertionSort(visualData, true);
+            else cout << "Khong hop le!\n";
+        }
+    }
+    return 0;
+}
